@@ -1,3 +1,8 @@
+# 1.2-11 (04 December 2026)
+
+* Allow changing the SpamFilter API password
+* Check the SpamFilter API credentials when they are changed
+
 # 1.2-10 (10 February 2026)
 
 * Add EULA acceptance requirement

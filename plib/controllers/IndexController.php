@@ -87,18 +87,20 @@ class IndexController extends pm_Controller_Action
                 }
             }
 
-            // API access details need special processing to avoid changing
+            // The API user needs special processing to avoid changing it
             // without running the migration procedure
-            foreach ([
-                         $form::OPTION_SPAMPANEL_API_USER,
-                         $form::OPTION_SPAMPANEL_API_PASS,
-                     ] as $protectedOptionName) {
-                if (empty($this->getSetting($protectedOptionName))) {
-                    $currentValue = $form->getValue($protectedOptionName);
-                    if (null !== $currentValue) {
-                        $this->setSetting($protectedOptionName, $currentValue);
-                    }
+            if (empty($this->getSetting($form::OPTION_SPAMPANEL_API_USER))) {
+                $apiUser = $form->getValue($form::OPTION_SPAMPANEL_API_USER);
+                if (null !== $apiUser) {
+                    $this->setSetting($form::OPTION_SPAMPANEL_API_USER, $apiUser);
                 }
+            }
+
+            // An empty password field keeps the current password; the form
+            // has already checked that a new one can log in to the API
+            $apiPass = (string) $form->getValue($form::OPTION_SPAMPANEL_API_PASS);
+            if ('' !== $apiPass) {
+                $this->setSetting($form::OPTION_SPAMPANEL_API_PASS, $apiPass);
             }
 
             foreach ([

@@ -12,18 +12,25 @@ class Modules_SpamexpertsExtension_SpamFilter_Api extends GuzzleHttp\Client
     /**
      * Class contstructor
      *
+     * Uses the configured API host and credentials unless others are
+     * given, so that new credentials can be checked before saving them.
+     *
+     * @param string|null $host
+     * @param string|null $user
+     * @param string|null $pass
+     *
      * @return Modules_SpamexpertsExtension_SpamFilter_Api
      *
      * @SuppressWarnings(PHPMD.StaticAccess)
      */
-    public function __construct()
+    public function __construct($host = null, $user = null, $pass = null)
     {
         /** @noinspection PhpUndefinedClassInspection */
         parent::__construct(
             [
-                'base_uri' => "https://" . \Modules_SpamexpertsExtension_Form_Settings::getRuntimeConfigOption(
+                'base_uri' => "https://" . ($host ?? \Modules_SpamexpertsExtension_Form_Settings::getRuntimeConfigOption(
                     \Modules_SpamexpertsExtension_Form_Settings::OPTION_SPAMPANEL_API_HOST
-                ),
+                )),
                 'timeout' => 30,
                 'allow_redirects' => false,
                 'verify' => false,
@@ -31,15 +38,68 @@ class Modules_SpamexpertsExtension_SpamFilter_Api extends GuzzleHttp\Client
                     'User-Agent' => "SpamExperts Email Security Plesk/1.2",
                 ],
                 'auth' => [
-                    \Modules_SpamexpertsExtension_Form_Settings::getRuntimeConfigOption(
+                    $user ?? \Modules_SpamexpertsExtension_Form_Settings::getRuntimeConfigOption(
                         \Modules_SpamexpertsExtension_Form_Settings::OPTION_SPAMPANEL_API_USER
                     ),
-                    \Modules_SpamexpertsExtension_Form_Settings::getRuntimeConfigOption(
+                    $pass ?? \Modules_SpamexpertsExtension_Form_Settings::getRuntimeConfigOption(
                         \Modules_SpamexpertsExtension_Form_Settings::OPTION_SPAMPANEL_API_PASS
                     ),
                 ],
             ]
         );
+    }
+
+    /**
+     * Checks that the given credentials can log in to the SpamFilter API
+     * on the given host
+     *
+     * An API user that is inactive or not allowed from this server's IP
+     * address still counts as valid: the credentials are right, and the
+     * user can be fixed in the SpamFilter panel.
+     *
+     * @param string $host
+     * @param string $user
+     * @param string $pass
+     *
+     * @return string|null An error message, or null if the login works
+     *
+     * @SuppressWarnings(PHPMD.StaticAccess)
+     */
+    final public static function checkCredentials($host, $user, $pass)
+    {
+        $invalid = 'The SpamFilter API credentials are not valid for this API hostname.';
+
+        try {
+            $response = (new self($host, $user, $pass))->get('/api/version/get/format/json/');
+        } catch (GuzzleHttp\Exception\ClientException $e) {
+            pm_Log::err("SpamFilter API credentials check failed: " . $e->getResponse()->getStatusCode());
+
+            return $invalid;
+        } catch (\Exception $e) {
+            pm_Log::err("SpamFilter API credentials check error: " . $e->getMessage());
+
+            return 'The SpamFilter API is unreachable at this API hostname.';
+        }
+
+        $body = trim((string) $response->getBody());
+        if (200 !== $response->getStatusCode() || '' === $body) {
+            pm_Log::err("SpamFilter API credentials check failed: " . $response->getStatusCode());
+
+            return $invalid;
+        }
+
+        $data = json_decode($body, true);
+        if (is_array($data) && !empty($data['messages']['error'])) {
+            $error = (string) reset($data['messages']['error']);
+            if (false === stripos($error, 'no access to this API, current IP address')
+                && false === stripos($error, "has status 'inactive'")) {
+                pm_Log::err("SpamFilter API credentials check failed: $error");
+
+                return $invalid;
+            }
+        }
+
+        return null;
     }
 
     public function addDomain($domain, array $destinations = [], array $aliases = [])

@@ -92,12 +92,16 @@ class Modules_SpamexpertsExtension_Form_Settings extends pm_Form_Simple
                     ['NotEmpty', true],
                 ],
                 'style' => 'width: 100%; max-width: 450px;',
+                // Keep the browser from filling in the Plesk login password
+                'autocomplete' => 'new-password',
             ];
 
+            // The stored password is never rendered: once one is set, an
+            // empty field keeps it and a new one replaces it
             $apiPassWasSetUp = !empty($this->getSetting(self::OPTION_SPAMPANEL_API_PASS));
             if ($apiPassWasSetUp) {
-                $apipassOptions['disabled'] = true;
-                unset($apipassOptions['required']);
+                unset($apipassOptions['required'], $apipassOptions['validators']);
+                $apipassOptions['description'] = 'Leave empty to keep the current password.';
             }
             $this->addElement('password', self::OPTION_SPAMPANEL_API_PASS, $apipassOptions);
 
@@ -244,6 +248,52 @@ class Modules_SpamexpertsExtension_Form_Settings extends pm_Form_Simple
             'cancelHidden' => true,
             'sendTitle'    => 'Save',
         ]);
+    }
+
+    /**
+     * Validates the form and, when the API hostname or password changes,
+     * checks that the resulting credentials can log in to the API
+     *
+     * @param array $data
+     *
+     * @return bool
+     *
+     * @SuppressWarnings(PHPMD.StaticAccess)
+     */
+    public function isValid($data)
+    {
+        if (!parent::isValid($data)) {
+            return false;
+        }
+
+        // The credential fields are not on the form in this mode
+        if (self::useSettingsFromLicense()) {
+            return true;
+        }
+
+        $storedHost = $this->getSetting(self::OPTION_SPAMPANEL_API_HOST);
+        $storedUser = $this->getSetting(self::OPTION_SPAMPANEL_API_USER);
+        $storedPass = $this->getSetting(self::OPTION_SPAMPANEL_API_PASS);
+
+        $host = $this->getValue(self::OPTION_SPAMPANEL_API_HOST);
+        // The username field is disabled, so not posted, once one is stored
+        $user = !empty($storedUser) ? $storedUser : $this->getValue(self::OPTION_SPAMPANEL_API_USER);
+        $newPass = (string) $this->getValue(self::OPTION_SPAMPANEL_API_PASS);
+        $pass = '' !== $newPass ? $newPass : $storedPass;
+
+        $credentialsChanged = $host !== $storedHost || $user !== $storedUser || $pass !== $storedPass;
+        if (!$credentialsChanged) {
+            return true;
+        }
+
+        $error = Modules_SpamexpertsExtension_SpamFilter_Api::checkCredentials($host, $user, $pass);
+        if (null !== $error) {
+            $this->getElement(self::OPTION_SPAMPANEL_API_PASS)->addError($error);
+
+            return false;
+        }
+
+        return true;
     }
 
     /**

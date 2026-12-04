@@ -122,6 +122,10 @@ class IndexController extends pm_Controller_Action
             }
 
             $this->_status->addMessage('info', 'Configuration options were successfully saved.');
+            foreach ($form->getCredentialWarnings() as $warning) {
+                $this->_status->addMessage('warning', $warning);
+            }
+
             $this->_helper->json(['redirect' => $this->_helper->url('settings')]);
         }
 

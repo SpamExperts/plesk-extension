@@ -30,6 +30,13 @@ class Modules_SpamexpertsExtension_Form_Settings extends pm_Form_Simple
     public const LICENSE_CONFIGURATION_ID = 'ext-spamexperts-extension';
 
     /**
+     * Warnings about the API user from the last credentials check
+     *
+     * @var string[]
+     */
+    private $credentialWarnings = [];
+
+    /**
      * Class constructor.
      *
      * @param array|mixed $options
@@ -286,7 +293,12 @@ class Modules_SpamexpertsExtension_Form_Settings extends pm_Form_Simple
             return true;
         }
 
-        $error = Modules_SpamexpertsExtension_SpamFilter_Api::checkCredentials($host, $user, $pass);
+        $error = Modules_SpamexpertsExtension_SpamFilter_Api::checkCredentials(
+            $host,
+            $user,
+            $pass,
+            $this->credentialWarnings
+        );
         if (null !== $error) {
             $credentialErrors = [
                 Modules_SpamexpertsExtension_SpamFilter_Api::ERROR_INVALID_CREDENTIALS,
@@ -301,6 +313,17 @@ class Modules_SpamexpertsExtension_Form_Settings extends pm_Form_Simple
         }
 
         return true;
+    }
+
+    /**
+     * Warnings about an API user that can log in but not use the API yet,
+     * from the credentials check of the last isValid() call
+     *
+     * @return string[]
+     */
+    public function getCredentialWarnings()
+    {
+        return $this->credentialWarnings;
     }
 
     /**

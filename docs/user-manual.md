@@ -44,7 +44,7 @@ The API username should be either an administrator or super admin account. We re
 
 #### SpamFilter API password
 
-API password that belongs to the SpamFilter API user. The combination of hostname, username and password is being validated whenever the hostname or password changes. If the login fails, you will be informed so you can make the appropriate adjustments.
+API password that belongs to the SpamFilter API user. The combination of hostname, username and password is being validated whenever the hostname or password changes. If the login fails, you will be informed so you can make the appropriate adjustments. If the login works but the API user is inactive or not allowed from this server's IP address, the settings are saved with a warning, as the extension cannot use the API until that is fixed in the SpamFilter panel.
 
 The current password is never shown. Leave the field empty to keep it, or enter a new one to replace it, for example after changing the password in the SpamFilter panel.
 

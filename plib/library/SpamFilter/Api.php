@@ -18,6 +18,12 @@ class Modules_SpamexpertsExtension_SpamFilter_Api extends GuzzleHttp\Client
     public const ERROR_UNREACHABLE = 'The SpamFilter API is unreachable at this API hostname.';
     public const ERROR_UNEXPECTED_RESPONSE = 'The SpamFilter API returned an unexpected response at this API hostname.';
 
+    // Warnings of checkCredentials() about an API user that cannot use the API yet
+    public const WARNING_INACTIVE = 'The SpamFilter API user is inactive. The extension cannot use the API until the'
+        . ' user is activated in the SpamFilter panel.';
+    public const WARNING_IP_NOT_ALLOWED = "The SpamFilter API user is not allowed to use the API from this server's IP"
+        . ' address. The extension cannot use the API until the address is allowed in the SpamFilter panel.';
+
     /**
      * Class contstructor
      *
@@ -63,19 +69,22 @@ class Modules_SpamexpertsExtension_SpamFilter_Api extends GuzzleHttp\Client
      * SpamFilter API on the given host
      *
      * An API user that is inactive or not allowed from this server's IP
-     * address still counts as valid: the credentials are right, and the
-     * user can be fixed in the SpamFilter panel.
+     * address still counts as valid, as the credentials are right. Either
+     * case is returned in $warnings, to be fixed in the SpamFilter panel.
      *
      * @param string $host
      * @param string $user
      * @param string $pass
+     * @param string[] $warnings Set to the API user's warnings when the login works
      *
      * @return string|null An error message, or null if the login works
      *
      * @SuppressWarnings(PHPMD.StaticAccess)
      */
-    final public static function checkCredentials($host, $user, $pass)
+    final public static function checkCredentials($host, $user, $pass, &$warnings = [])
     {
+        $warnings = [];
+
         try {
             $response = (new self($host, $user, $pass))->get('/api/version/get/format/json/');
         } catch (GuzzleHttp\Exception\BadResponseException $e) {
@@ -106,9 +115,10 @@ class Modules_SpamexpertsExtension_SpamFilter_Api extends GuzzleHttp\Client
             return self::ERROR_UNEXPECTED_RESPONSE;
         }
 
-        // Accepted only when every error is an inactive status or an IP
-        // restriction, both of which can be fixed in the SpamFilter panel
+        // Accepted with warnings only when every error is an inactive status
+        // or an IP restriction, both of which come after a successful login
         if (!empty($data['messages']['error'])) {
+            $found = [];
             foreach ((array) $data['messages']['error'] as $error) {
                 if (!is_scalar($error)) {
                     pm_Log::err("SpamFilter API credentials check failed: unexpected error format");
@@ -123,13 +133,18 @@ class Modules_SpamexpertsExtension_SpamFilter_Api extends GuzzleHttp\Client
                     return self::ERROR_LOCKED;
                 }
 
-                if (false === stripos($error, 'no access to this API, current IP address')
-                    && false === stripos($error, "has status 'inactive'")) {
+                if (false !== stripos($error, 'no access to this API, current IP address')) {
+                    $found[self::WARNING_IP_NOT_ALLOWED] = true;
+                } elseif (false !== stripos($error, "has status 'inactive'")) {
+                    $found[self::WARNING_INACTIVE] = true;
+                } else {
                     pm_Log::err("SpamFilter API credentials check failed: $error");
 
                     return self::ERROR_INVALID_CREDENTIALS;
                 }
             }
+
+            $warnings = array_keys($found);
 
             return null;
         }

@@ -9,21 +9,43 @@ require_once __DIR__ . '/../vendor/autoload.php';
  */
 class Modules_SpamexpertsExtension_SpamFilter_Api extends GuzzleHttp\Client
 {
+    // Errors of checkCredentials() about the credentials
+    public const ERROR_INVALID_CREDENTIALS = 'The SpamFilter API credentials are not valid for this API hostname.';
+    public const ERROR_LOCKED = 'The SpamFilter API user is temporarily locked after too many failed logins. Wait a few'
+        . ' minutes and try again, or have the lock reset in the SpamFilter panel.';
+
+    // Errors of checkCredentials() about the API hostname
+    public const ERROR_UNREACHABLE = 'The SpamFilter API is unreachable at this API hostname.';
+    public const ERROR_UNEXPECTED_RESPONSE = 'The SpamFilter API returned an unexpected response at this API hostname.';
+
+    // Warnings of checkCredentials() about an API user that cannot use the API yet
+    public const WARNING_INACTIVE = 'The SpamFilter API user is inactive. The extension cannot use the API until the'
+        . ' user is activated in the SpamFilter panel.';
+    public const WARNING_IP_NOT_ALLOWED = "The SpamFilter API user is not allowed to use the API from this server's IP"
+        . ' address. The extension cannot use the API until the address is allowed in the SpamFilter panel.';
+
     /**
      * Class contstructor
+     *
+     * Uses the configured API host and credentials unless others are
+     * given, so that new credentials can be checked before saving them.
+     *
+     * @param string|null $host
+     * @param string|null $user
+     * @param string|null $pass
      *
      * @return Modules_SpamexpertsExtension_SpamFilter_Api
      *
      * @SuppressWarnings(PHPMD.StaticAccess)
      */
-    public function __construct()
+    public function __construct($host = null, $user = null, $pass = null)
     {
         /** @noinspection PhpUndefinedClassInspection */
         parent::__construct(
             [
-                'base_uri' => "https://" . \Modules_SpamexpertsExtension_Form_Settings::getRuntimeConfigOption(
+                'base_uri' => "https://" . ($host ?? \Modules_SpamexpertsExtension_Form_Settings::getRuntimeConfigOption(
                     \Modules_SpamexpertsExtension_Form_Settings::OPTION_SPAMPANEL_API_HOST
-                ),
+                )),
                 'timeout' => 30,
                 'allow_redirects' => false,
                 'verify' => false,
@@ -31,15 +53,123 @@ class Modules_SpamexpertsExtension_SpamFilter_Api extends GuzzleHttp\Client
                     'User-Agent' => "SpamExperts Email Security Plesk/1.2",
                 ],
                 'auth' => [
-                    \Modules_SpamexpertsExtension_Form_Settings::getRuntimeConfigOption(
+                    $user ?? \Modules_SpamexpertsExtension_Form_Settings::getRuntimeConfigOption(
                         \Modules_SpamexpertsExtension_Form_Settings::OPTION_SPAMPANEL_API_USER
                     ),
-                    \Modules_SpamexpertsExtension_Form_Settings::getRuntimeConfigOption(
+                    $pass ?? \Modules_SpamexpertsExtension_Form_Settings::getRuntimeConfigOption(
                         \Modules_SpamexpertsExtension_Form_Settings::OPTION_SPAMPANEL_API_PASS
                     ),
                 ],
             ]
         );
+    }
+
+    /**
+     * Checks that the given credentials can log in to the
+     * SpamFilter API on the given host
+     *
+     * An API user that is inactive or not allowed from this server's IP
+     * address still counts as valid, as the credentials are right. Either
+     * case is returned in $warnings, to be fixed in the SpamFilter panel.
+     *
+     * @param string $host
+     * @param string $user
+     * @param string $pass
+     * @param string[] $warnings Set to the API user's warnings when the login works
+     *
+     * @return string|null An error message, or null if the login works
+     *
+     * @SuppressWarnings(PHPMD.StaticAccess)
+     */
+    final public static function checkCredentials($host, $user, $pass, &$warnings = [])
+    {
+        $warnings = [];
+
+        try {
+            $response = (new self($host, $user, $pass))->get('/api/version/get/format/json/');
+        } catch (GuzzleHttp\Exception\BadResponseException $e) {
+            // The SpamFilter API answers even a failed login with 200,
+            // so a 4xx or 5xx says nothing about the credentials
+            pm_Log::err("SpamFilter API credentials check failed: " . $e->getResponse()->getStatusCode());
+
+            return self::ERROR_UNEXPECTED_RESPONSE;
+        } catch (\Exception $e) {
+            pm_Log::err("SpamFilter API credentials check error: " . $e->getMessage());
+
+            return self::ERROR_UNREACHABLE;
+        }
+
+        $body = trim((string) $response->getBody());
+        if (200 !== $response->getStatusCode() || '' === $body) {
+            pm_Log::err("SpamFilter API credentials check failed: " . $response->getStatusCode());
+
+            return self::ERROR_UNEXPECTED_RESPONSE;
+        }
+
+        // Every SpamFilter API response carries messages and a result, so
+        // anything else comes from another server at this hostname
+        $data = json_decode($body, true);
+        if (!is_array($data) || !array_key_exists('messages', $data) || !array_key_exists('result', $data)) {
+            pm_Log::err("SpamFilter API credentials check failed: unexpected response");
+
+            return self::ERROR_UNEXPECTED_RESPONSE;
+        }
+
+        // Accepted with warnings only when every error is an inactive status
+        // or an IP restriction, both of which come after a successful login
+        if (!empty($data['messages']['error'])) {
+            $found = [];
+            foreach ((array) $data['messages']['error'] as $error) {
+                if (!is_scalar($error)) {
+                    pm_Log::err("SpamFilter API credentials check failed: unexpected error format");
+
+                    return self::ERROR_UNEXPECTED_RESPONSE;
+                }
+
+                $error = (string) $error;
+                if (self::isLockedOut($error)) {
+                    pm_Log::err("SpamFilter API credentials check failed: $error");
+
+                    return self::ERROR_LOCKED;
+                }
+
+                if (false !== stripos($error, 'no access to this API, current IP address')) {
+                    $found[self::WARNING_IP_NOT_ALLOWED] = true;
+                } elseif (false !== stripos($error, "has status 'inactive'")) {
+                    $found[self::WARNING_INACTIVE] = true;
+                } else {
+                    pm_Log::err("SpamFilter API credentials check failed: $error");
+
+                    return self::ERROR_INVALID_CREDENTIALS;
+                }
+            }
+
+            $warnings = array_keys($found);
+
+            return null;
+        }
+
+        // The version can be decoded as a number, so any scalar is accepted
+        if (!is_scalar($data['result']) || '' === trim((string) $data['result'])) {
+            pm_Log::err("SpamFilter API credentials check failed: no version in the response");
+
+            return self::ERROR_UNEXPECTED_RESPONSE;
+        }
+
+        return null;
+    }
+
+    /**
+     * Whether the SpamFilter API refused the login because the user is locked
+     * after too many failed logins from this server's IP address
+     *
+     * @param string $text
+     *
+     * @return bool
+     */
+    private static function isLockedOut($text)
+    {
+        return false !== stripos($text, 'temporarily locked due to multiple failed attempts');
     }
 
     public function addDomain($domain, array $destinations = [], array $aliases = [])

@@ -4,7 +4,6 @@
  * @SuppressWarnings(PHPMD.CamelCaseClassName)
  *
  * @method getValue($name)
- * @method isValid($data)
  */
 class Modules_SpamexpertsExtension_Form_Settings extends pm_Form_Simple
 {
@@ -29,6 +28,13 @@ class Modules_SpamexpertsExtension_Form_Settings extends pm_Form_Simple
     public const OPTION_SUPPORT_EMAIL = 'support_email';
 
     public const LICENSE_CONFIGURATION_ID = 'ext-spamexperts-extension';
+
+    /**
+     * Warnings about the API user from the last credentials check
+     *
+     * @var string[]
+     */
+    private $credentialWarnings = [];
 
     /**
      * Class constructor.
@@ -92,12 +98,17 @@ class Modules_SpamexpertsExtension_Form_Settings extends pm_Form_Simple
                     ['NotEmpty', true],
                 ],
                 'style' => 'width: 100%; max-width: 450px;',
+                // Keep the browser from filling in the Plesk login password
+                'autocomplete' => 'new-password',
             ];
 
+            // The stored password is never rendered: once one is set, an
+            // empty field keeps it and a new one replaces it. NotEmpty only
+            // runs on a non-empty value then, and rejects one of only spaces
             $apiPassWasSetUp = !empty($this->getSetting(self::OPTION_SPAMPANEL_API_PASS));
             if ($apiPassWasSetUp) {
-                $apipassOptions['disabled'] = true;
                 unset($apipassOptions['required']);
+                $apipassOptions['description'] = 'Leave empty to keep the current password.';
             }
             $this->addElement('password', self::OPTION_SPAMPANEL_API_PASS, $apipassOptions);
 
@@ -244,6 +255,75 @@ class Modules_SpamexpertsExtension_Form_Settings extends pm_Form_Simple
             'cancelHidden' => true,
             'sendTitle'    => 'Save',
         ]);
+    }
+
+    /**
+     * Validates the form and, when the API hostname, username or password
+     * changes, checks that the resulting credentials can log in to the API
+     *
+     * @param array $data
+     *
+     * @return bool
+     *
+     * @SuppressWarnings(PHPMD.StaticAccess)
+     */
+    public function isValid($data)
+    {
+        if (!parent::isValid($data)) {
+            return false;
+        }
+
+        // The credential fields are not on the form in this mode
+        if (self::useSettingsFromLicense()) {
+            return true;
+        }
+
+        $storedHost = $this->getSetting(self::OPTION_SPAMPANEL_API_HOST);
+        $storedUser = $this->getSetting(self::OPTION_SPAMPANEL_API_USER);
+        $storedPass = $this->getSetting(self::OPTION_SPAMPANEL_API_PASS);
+
+        $host = $this->getValue(self::OPTION_SPAMPANEL_API_HOST);
+        // The username field is disabled, so not posted, once one is stored
+        $user = !empty($storedUser) ? $storedUser : $this->getValue(self::OPTION_SPAMPANEL_API_USER);
+        $newPass = (string) $this->getValue(self::OPTION_SPAMPANEL_API_PASS);
+        $pass = '' !== $newPass ? $newPass : $storedPass;
+
+        $credentialsChanged = $host !== $storedHost || $user !== $storedUser || $pass !== $storedPass;
+        if (!$credentialsChanged) {
+            return true;
+        }
+
+        $error = Modules_SpamexpertsExtension_SpamFilter_Api::checkCredentials(
+            $host,
+            $user,
+            $pass,
+            $this->credentialWarnings
+        );
+        if (null !== $error) {
+            $credentialErrors = [
+                Modules_SpamexpertsExtension_SpamFilter_Api::ERROR_INVALID_CREDENTIALS,
+                Modules_SpamexpertsExtension_SpamFilter_Api::ERROR_LOCKED,
+            ];
+            $field = in_array($error, $credentialErrors, true)
+                ? self::OPTION_SPAMPANEL_API_PASS
+                : self::OPTION_SPAMPANEL_API_HOST;
+            $this->getElement($field)->addError($error);
+
+            return false;
+        }
+
+        return true;
+    }
+
+    /**
+     * Warnings about an API user that can log in but not use the API yet,
+     * from the credentials check of the last isValid() call
+     *
+     * @return string[]
+     */
+    public function getCredentialWarnings()
+    {
+        return $this->credentialWarnings;
     }
 
     /**

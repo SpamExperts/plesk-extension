@@ -15,10 +15,10 @@ class SettingsSteps extends CommonSteps
     {
         $this->amGoingTo("\n\n --- Check settings page layout --- \n");
 
-        // Grab the attribute from field
+        // The username field is locked once the extension is configured
         $value = $this->grabAttributeFrom(Locator::combine(
-            SettingsPage::SPAMFILTER_API_PASSWORD_XPATH,
-            SettingsPage::SPAMFILTER_API_PASSWORD_CSS), "disabled");
+            SettingsPage::SPAMFILTER_API_USERNAME_XPATH,
+            SettingsPage::SPAMFILTER_API_USERNAME_CSS), "disabled");
 
         if ($value == false) {
             $this->seeWarningMessage(
@@ -78,6 +78,8 @@ class SettingsSteps extends CommonSteps
         $this->see("This required field is empty. You need to specify a value.",
             SettingsPage::SPAMFILTER_API_HOSTNAME_ROW);
 
+        // Once the extension is configured, the username is locked and an
+        // empty password keeps the current one, so neither is required
         $value = $this->grabAttributeFrom(Locator::combine(
             SettingsPage::SPAMFILTER_API_USERNAME_XPATH,
             SettingsPage::SPAMFILTER_API_USERNAME_CSS), "disabled");
@@ -86,13 +88,6 @@ class SettingsSteps extends CommonSteps
             $this->see(
                 "This required field is empty. You need to specify a value.",
                 SettingsPage::SPAMFILTER_API_USERNAME_ROW);
-        }
-
-        $value = $this->grabAttributeFrom(Locator::combine(
-            SettingsPage::SPAMFILTER_API_PASSWORD_XPATH,
-            SettingsPage::SPAMFILTER_API_PASSWORD_CSS), "disabled");
-
-        if ($value == false) {
             $this->see(
                 "This required field is empty. You need to specify a value.",
                 SettingsPage::SPAMFILTER_API_PASSWORD_ROW);
@@ -154,17 +149,10 @@ class SettingsSteps extends CommonSteps
      */
     public function setFieldApiPassword($string)
     {
-        // Grab the attribute from field
-        $value = $this->grabAttributeFrom(Locator::combine(
-            SettingsPage::SPAMFILTER_API_PASSWORD_XPATH,
-            SettingsPage::SPAMFILTER_API_PASSWORD_CSS), "disabled");
-
-        // If password field is not disabled set the new value
-        if ($value == false)
-            if ($string)
-                $this->fillField(Locator::combine(
-                    SettingsPage::SPAMFILTER_API_PASSWORD_XPATH,
-                    SettingsPage::SPAMFILTER_API_PASSWORD_CSS), $string);
+        if ($string)
+            $this->fillField(Locator::combine(
+                SettingsPage::SPAMFILTER_API_PASSWORD_XPATH,
+                SettingsPage::SPAMFILTER_API_PASSWORD_CSS), $string);
     }
 
     /**

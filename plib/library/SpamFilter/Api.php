@@ -16,7 +16,6 @@ class Modules_SpamexpertsExtension_SpamFilter_Api extends GuzzleHttp\Client
 
     // Errors of checkCredentials() about the API hostname
     public const ERROR_UNREACHABLE = 'The SpamFilter API is unreachable at this API hostname.';
-    public const ERROR_SERVER = 'The SpamFilter API returned a server error. Please try again later.';
     public const ERROR_UNEXPECTED_RESPONSE = 'The SpamFilter API returned an unexpected response at this API hostname.';
 
     /**
@@ -79,14 +78,12 @@ class Modules_SpamexpertsExtension_SpamFilter_Api extends GuzzleHttp\Client
     {
         try {
             $response = (new self($host, $user, $pass))->get('/api/version/get/format/json/');
-        } catch (GuzzleHttp\Exception\ClientException $e) {
+        } catch (GuzzleHttp\Exception\BadResponseException $e) {
+            // The SpamFilter API answers even a failed login with 200,
+            // so a 4xx or 5xx says nothing about the credentials
             pm_Log::err("SpamFilter API credentials check failed: " . $e->getResponse()->getStatusCode());
 
-            return self::ERROR_INVALID_CREDENTIALS;
-        } catch (GuzzleHttp\Exception\ServerException $e) {
-            pm_Log::err("SpamFilter API credentials check failed: " . $e->getResponse()->getStatusCode());
-
-            return self::ERROR_SERVER;
+            return self::ERROR_UNEXPECTED_RESPONSE;
         } catch (\Exception $e) {
             pm_Log::err("SpamFilter API credentials check error: " . $e->getMessage());
 
@@ -113,6 +110,12 @@ class Modules_SpamexpertsExtension_SpamFilter_Api extends GuzzleHttp\Client
         // restriction, both of which can be fixed in the SpamFilter panel
         if (!empty($data['messages']['error'])) {
             foreach ((array) $data['messages']['error'] as $error) {
+                if (!is_scalar($error)) {
+                    pm_Log::err("SpamFilter API credentials check failed: unexpected error format");
+
+                    return self::ERROR_UNEXPECTED_RESPONSE;
+                }
+
                 $error = (string) $error;
                 if (self::isLockedOut($error)) {
                     pm_Log::err("SpamFilter API credentials check failed: $error");

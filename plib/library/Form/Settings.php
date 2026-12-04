@@ -4,7 +4,6 @@
  * @SuppressWarnings(PHPMD.CamelCaseClassName)
  *
  * @method getValue($name)
- * @method isValid($data)
  */
 class Modules_SpamexpertsExtension_Form_Settings extends pm_Form_Simple
 {
@@ -97,10 +96,11 @@ class Modules_SpamexpertsExtension_Form_Settings extends pm_Form_Simple
             ];
 
             // The stored password is never rendered: once one is set, an
-            // empty field keeps it and a new one replaces it
+            // empty field keeps it and a new one replaces it. NotEmpty only
+            // runs on a non-empty value then, and rejects one of only spaces
             $apiPassWasSetUp = !empty($this->getSetting(self::OPTION_SPAMPANEL_API_PASS));
             if ($apiPassWasSetUp) {
-                unset($apipassOptions['required'], $apipassOptions['validators']);
+                unset($apipassOptions['required']);
                 $apipassOptions['description'] = 'Leave empty to keep the current password.';
             }
             $this->addElement('password', self::OPTION_SPAMPANEL_API_PASS, $apipassOptions);
@@ -251,8 +251,8 @@ class Modules_SpamexpertsExtension_Form_Settings extends pm_Form_Simple
     }
 
     /**
-     * Validates the form and, when the API hostname or password changes,
-     * checks that the resulting credentials can log in to the API
+     * Validates the form and, when the API hostname, username or password
+     * changes, checks that the resulting credentials can log in to the API
      *
      * @param array $data
      *

@@ -48,6 +48,8 @@ API password that belongs to the SpamFilter API user. The combination of hostnam
 
 The current password is never shown. Leave the field empty to keep it, or enter a new one to replace it, for example after changing the password in the SpamFilter panel.
 
+Every failed check counts as a failed login for the API user. After several wrong passwords in a row, the SpamFilter API locks the user for a while for this server's IP address, and the extension cannot reach the API until the lock ends or is reset in the SpamFilter panel.
+
 #### Primary MX
 
 The Primary MX record (MX10).

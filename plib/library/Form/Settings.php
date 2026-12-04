@@ -288,7 +288,14 @@ class Modules_SpamexpertsExtension_Form_Settings extends pm_Form_Simple
 
         $error = Modules_SpamexpertsExtension_SpamFilter_Api::checkCredentials($host, $user, $pass);
         if (null !== $error) {
-            $this->getElement(self::OPTION_SPAMPANEL_API_PASS)->addError($error);
+            $credentialErrors = [
+                Modules_SpamexpertsExtension_SpamFilter_Api::ERROR_INVALID_CREDENTIALS,
+                Modules_SpamexpertsExtension_SpamFilter_Api::ERROR_LOCKED,
+            ];
+            $field = in_array($error, $credentialErrors, true)
+                ? self::OPTION_SPAMPANEL_API_PASS
+                : self::OPTION_SPAMPANEL_API_HOST;
+            $this->getElement($field)->addError($error);
 
             return false;
         }

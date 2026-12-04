@@ -88,8 +88,16 @@ class Modules_SpamexpertsExtension_SpamFilter_Api extends GuzzleHttp\Client
             return $invalid;
         }
 
+        // Every SpamFilter API response carries messages and a result, so
+        // anything else comes from another server at this hostname
         $data = json_decode($body, true);
-        if (is_array($data) && !empty($data['messages']['error'])) {
+        if (!is_array($data) || !array_key_exists('messages', $data) || !array_key_exists('result', $data)) {
+            pm_Log::err("SpamFilter API credentials check failed: unexpected response");
+
+            return $invalid;
+        }
+
+        if (!empty($data['messages']['error'])) {
             $error = (string) reset($data['messages']['error']);
             if (false === stripos($error, 'no access to this API, current IP address')
                 && false === stripos($error, "has status 'inactive'")) {
@@ -97,6 +105,15 @@ class Modules_SpamexpertsExtension_SpamFilter_Api extends GuzzleHttp\Client
 
                 return $invalid;
             }
+
+            return null;
+        }
+
+        // The version can be decoded as a number, so any scalar is accepted
+        if (!is_scalar($data['result']) || '' === trim((string) $data['result'])) {
+            pm_Log::err("SpamFilter API credentials check failed: no version in the response");
+
+            return $invalid;
         }
 
         return null;
